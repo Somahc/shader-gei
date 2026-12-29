@@ -11,7 +11,6 @@
 
 // ==== 右下の拍番号（1〜32）: 1 で表示、0 で非表示 ====
 #define SHOW_BEAT 1
-
 #define resolution iResolution.xy
 #define time iTime
 
@@ -43,11 +42,32 @@ const float FLICKER_FPS  = 24.0;                  // 明滅が切り替わる速
 const float RADIAL_BLUR  = 0.06;                  // 画面の外側ほど強い、放射状のブラーの長さ（0 でなし）
 const float CHROMA       = 0.05;                  // 画面の外側ほど強い、色のずれ（0 でなし）
 const float EDGE_MIX     = 0.80;                  // 画面の端で前のフレームを混ぜる割合。上の 2 つの濃さになる
+const float SHAKE        = 0.35;                 // 手ぶれの大きさ（画面の高さの半分を 1 とする。0 でなし）
+const float SHAKE_ROLL   = 0.012;                 // 手ぶれによる傾き（ラジアン）
+const float SHAKE_SPEED  = .6;                   // 手ぶれの速さ（1 秒あたりの揺れの回数の目安）
 const float CAM_ROLL     = 1.0;                   // カメラの回転（roll）の強さ。0 で回転なし、マイナスで逆回り
 const float MOTION_BLUR  = 0.65;                   // 前のフレームを混ぜる割合（0 でなし。上げるほど残像が長い）
 const float FRAME_SIZE   = 0.46;                  // 8 拍目の小さなフレームの大きさ（画面に対する割合）
-const vec3  FRAME_BG     = vec3(0.0314, 0.0314, 0.0471);  // フレームの外側の色（黒に近い紫紺）
+const vec3  FRAME_BG     = vec3(0.8, 0.8, 0.8);  // フレームの外側の色（黒に近い紫紺）
 const float FRAME_OPEN   = 0.22;                  // フレームが横線から上下に開ききるまでの時間（秒）
+const float BORDER       = 0.45;                  // 画面に常に重ねる枠線の濃さ（1 で不透明、0 でなし）。8 拍目は黒、ほかは白
+const float BORDER_POS   = 0.12;                  // 画面の端から枠線までの距離（画面の高さの半分を 1 とする）
+const float BORDER_WIDTH = 0.006;                 // 枠線の太さ（同上。1 画素より細くはならない）
+const float BORDER_CHROMA = 0.0015;               // 枠線の色のずれ。画面の中心から遠いほど大きい（0 でなし）
+const float STRIPE       = 0.35;                  // 枠線の上下に出す斜めストライプの帯の濃さ（1 で不透明、0 でなし）
+const float STRIPE_OUTSIDE = 1.0;                 // 帯を出す場所（1 で枠線の外側、0 で内側）
+const float STRIPE_HEIGHT = 0.07;                 // 帯の高さ（画面の高さの半分を 1 とする。以下同じ）
+const float STRIPE_GAP   = 0.03;                  // 枠線と帯のすき間
+const float STRIPE_WIDTH = 0.03;                  // 縞 1 本の太さ。縞の間隔も同じ幅
+const float STRIPE_SPEED = 0.10;                  // 縞が流れる速さ（1 秒あたり）。上は右へ、下は左へ。マイナスで逆、0 で止まる
+const float SPINNER      = 0.35;                  // 輪と X 字の濃さ（0 でなし）
+const float SPINNER_EVERY = 2.0;                  // 輪か X 字を出す間隔（秒）
+const float SPINNER_SHOW = 1.0;                   // 出てから消えるまでの時間（秒）
+const float SPINNER_TWO  = 0.5;                   // 2 個目も出る確率（0 でいつも 1 個、1 でいつも 2 個）
+const float SPINNER_MIN  = 0.05;                  // いちばん小さいときの半径（画面の高さの半分を 1 とする）
+const float SPINNER_MAX  = 0.70;                  // いちばん大きいときの半径
+const float SPINNER_WIDTH = 0.006;                // 線の太さ（枠線の BORDER_WIDTH と同じ単位。1 画素より細くはならない）
+const float SPINNER_GAP  = 0.05;                  // 枠線と、輪や X 字とのすき間の最小値
 const float GRID         = 3.0;                   // 25・27 拍目に同じ映像を並べる数（縦横それぞれ。1 で並べない）
 const float MIRROR       = -1.0;                  // 26・28 拍目のミラーで使う側（-1 で左半分を右へ、1 で右半分を左へ映す。0 でミラーなし）
 const float FIELD_GAP    = 1.0;                   // Cube の空間に並ぶ Cube の間隔
@@ -57,8 +77,8 @@ const float SPIN         = 0.35;                  // Cube の回転の速さ（�
 const float TILT         = 0.5;                   // Cube の傾き（上面を手前に向ける）
 const vec3  CUBE_SIZE    = vec3(0.7);
 const float CROSS_GAP    = 1.1;                   // 十字の間隔
-const float CROSS_LEN    = 0.04;                 // 十字の腕の長さ（CROSS_GAP の半分未満）
-const float CROSS_WIDTH  = 0.0014;                // 線の太さ（半径）
+const float CROSS_LEN    = 0.4;                 // 十字の腕の長さ（CROSS_GAP の半分未満）
+const float CROSS_WIDTH  = 0.014;                // 線の太さ（半径）
 const float CROSS_ALPHA  = 0.75;                  // 十字の不透明度（下げるほど透ける）
 const float CROSS_LIGHT  = 1.6;                   // ライトが当たった十字の明るさ
 const float CROSS_AMB    = 0.10;                  // ライトの外にある十字の明るさ
@@ -455,6 +475,14 @@ float smoothNoise(vec2 p) {
              mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+// 手ぶれ。ゆっくり大きな揺れに、細かい揺れを少し足して、画面の座標をずらす
+vec2 shake(vec2 p, float t) {
+  t *= SHAKE_SPEED;
+  vec3 n = vec3(smoothNoise(vec2(t, 1.5)), smoothNoise(vec2(t, 5.5)), smoothNoise(vec2(t, 9.5))) - 0.5;
+  n += 0.35 * (vec3(smoothNoise(vec2(t * 3.7, 13.5)), smoothNoise(vec2(t * 3.7, 17.5)), smoothNoise(vec2(t * 3.7, 21.5))) - 0.5);
+  return rot(n.z * 2.0 * SHAKE_ROLL) * p + n.xy * 2.0 * SHAKE;
+}
+
 // 画面全体に掛ける明滅。1 / FLICKER_FPS 秒ごとにランダムな明るさへ切り替わる
 float flicker(float t) {
   return 1.0 - FLICKER * hash(vec2(floor(t * FLICKER_FPS), 7.0));
@@ -490,6 +518,66 @@ vec2 gridCoord(vec2 p) {
   return (fract((p / a * 0.5 + 0.5) * GRID) * 2.0 - 1.0) * a;
 }
 
+// 円形のスピナーか X 字を、SPINNER_EVERY 秒ごとに出す
+// second が false なら毎回出る 1 個目、true ならときどき少し遅れて反対側に出る 2 個目
+// 種類、場所、大きさは毎回ランダム。size は枠線の幅と高さの半分
+float marker(vec2 p, vec2 size, bool second) {
+  float n = mod(floor(time / SPINNER_EVERY), 128.0);
+  float t = mod(time, SPINNER_EVERY);
+  float beat = mod(floor((time - BEAT_OFFSET) * BPM / 60.0), 32.0) + 1.0;
+  float seed = 0.0;
+  if (second) {
+    if (hash(vec2(n, 90.0)) >= SPINNER_TWO) return 0.0;
+    t -= hash(vec2(n, 77.0)) * 0.6 * (SPINNER_EVERY - SPINNER_SHOW);  // 遅れて出る時間
+    seed = 100.0;
+  }
+  if (t < 0.0 || t > SPINNER_SHOW || beat == 8.0) return 0.0;  // 8 拍目は出さない
+
+  float big = hash(vec2(n, seed + 5.0));
+  big *= big;  // 大きいものほど出にくくする
+  float radius = mix(SPINNER_MIN, SPINNER_MAX, big);
+  // 枠線からはみ出さない範囲で、中央寄りを避けて置く
+  vec2 c = vec2(hash(vec2(n, 48.0)), hash(vec2(n, 21.0))) * 2.0 - 1.0;
+  float m = max(max(abs(c.x), abs(c.y)), 1e-3);
+  c *= mix(0.66, 1.0, m) / m;
+  if (second) c = -c;  // 1 個目の反対側
+  vec2 q = p - c * max(size - SPINNER_GAP - radius, 0.0);
+
+  float px = 2.0 / min(resolution.x, resolution.y);
+  float w = max(SPINNER_WIDTH, px) * 0.5;  // 線の太さの半分
+
+  float shape;
+  if (hash(vec2(n, seed + 212.0)) < 0.5) {
+    // 輪: 光が 1 秒で時計回りに 1 周する
+    float behind = fract(t - atan(q.x, q.y + 1e-5) / 6.28318);  // 光の先頭からの遅れ（0〜1 周）
+    shape = clamp((w - abs(length(q) - radius + w)) / px + 0.5, 0.0, 1.0) * mix(1.0, 0.12, smoothstep(0.0, 0.8, behind));
+  } else {
+    // X 字（回らない）
+    vec2 l = abs(rot(0.7854) * q);
+    shape = clamp(0.5 - max(max(l.x, l.y) - radius, min(l.x, l.y) - w) / px, 0.0, 1.0);
+  }
+  return shape * SPINNER;
+}
+
+// 画面に重ねる枠線、その上下にある斜めストライプの帯、輪と X 字。重ねる濃さを返す
+float overlay(vec2 p) {
+  float px = 2.0 / min(resolution.x, resolution.y);
+  vec2 size = resolution / min(resolution.x, resolution.y) - BORDER_POS;  // 枠線の幅と高さの半分
+  vec2 q = abs(p) - size;
+  float w = max(BORDER_WIDTH, px) * 0.5;
+  float line = clamp((w - abs(max(q.x, q.y))) / px + 0.5, 0.0, 1.0);
+
+  // 外側なら画面の左右の端まで、内側なら枠線の手前まで伸ばす
+  bool outside = STRIPE_OUTSIDE > 0.5;
+  float y = size.y + (STRIPE_GAP + STRIPE_HEIGHT * 0.5) * (outside ? 1.0 : -1.0);
+  vec2 b = abs(vec2(p.x, abs(p.y) - y)) - vec2(size.x + (outside ? BORDER_POS + 1.0 : -STRIPE_GAP), STRIPE_HEIGHT * 0.5);
+  float bar = clamp(0.5 - max(b.x, b.y) / px, 0.0, 1.0);
+  float u = (p.x + p.y - time * STRIPE_SPEED * sign(p.y)) * 0.7071 / (STRIPE_WIDTH * 2.0);  // 45 度に傾けた座標
+  float stripe = clamp((0.25 - abs(fract(u) - 0.5)) * STRIPE_WIDTH * 2.0 / px + 0.5, 0.0, 1.0);
+  float spin = max(marker(p, size, false), marker(p, size, true));
+  return max(max(line * BORDER, bar * stripe * STRIPE), spin);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 p = (fragCoord * 2.0 - resolution) / min(resolution.x, resolution.y);
   float rnd = hash(fragCoord);
@@ -518,14 +606,16 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   frame.y *= frameOpen(cut.y);
   bool inFrame = abs(p.x) < frame.x && abs(p.y) < frame.y;
 
+  // Cube の空間はカットの頭から数え、繰り返す拍で手ぶれも同じにする
+  float shakeTime = field ? cut.y : sceneTime;
   vec3 col = vec3(0.0);
   if (grid) {
     // 縮小して映すので、1 画素を 2 点に分けて輪郭をなめらかにする
     vec2 o = vec2(0.5) / min(resolution.x, resolution.y);
     viewScale = GRID;
-    col = 0.5 * (render(gridCoord(p - o), sceneTime, rnd) + render(gridCoord(p + o), sceneTime, fract(rnd + 0.618034)));
+    col = 0.5 * (render(shake(gridCoord(p - o), shakeTime), sceneTime, rnd) + render(shake(gridCoord(p + o), shakeTime), sceneTime, fract(rnd + 0.618034)));
   } else if (!field && !framed) {
-    col = render(p, sceneTime, rnd);
+    col = render(shake(p, shakeTime), sceneTime, rnd);
   } else if (field || inFrame) {
     // 1 画素を 4 点に分けて輪郭をなめらかにする
     float px = 0.5 / min(resolution.x, resolution.y);
@@ -534,6 +624,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       vec2 o = vec2(mod(float(i), 2.0), floor(float(i) * 0.5)) * 2.0 - 1.0;
       vec2 q = (p + o * px) * viewScale;
       if (mirror) q.x = abs(q.x) * MIRROR;
+      q = shake(q, shakeTime);
       col += (field ? fieldShot(q, cut.y, again) : render(q, sceneTime, fract(rnd + float(i) * 0.618034))) * 0.25;
     }
   }
@@ -553,7 +644,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = fragCoord / resolution;
   vec2 center = grid ? (floor(uv * GRID) + 0.5) / GRID : vec2(0.5);
   float r = length(grid ? gridCoord(p) : p) / (framed ? FRAME_SIZE : 1.0);
-  float edge = (framed && !inFrame) ? 0.0 : min(r * r / 4.0, 1.0);  // 中心で 0、画面の隅でほぼ 1
+  float edge = min(r * r / 4.0, 1.0);  // 中心で 0、画面の隅でほぼ 1
+  if (framed && !inFrame) {
+    // 小さなフレームの外側。フレームの中身がにじみ出ないよう、離れた所（枠線の付近）だけにかける
+    vec2 d = abs(uv - 0.5) * 2.0;
+    edge = max(d.x, d.y) > FRAME_SIZE * 1.3 ? min(dot(p, p) / 4.0, 1.0) : 0.0;
+  }
   vec3 prev = vec3(0.0);
   for (int i = 0; i < 8; i++) {
     float z = 1.0 - RADIAL_BLUR * edge * (float(i) + rnd) / 8.0;
@@ -569,6 +665,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   // 前のフレームには前回の明滅が掛かっているので、割って戻してから混ぜ、今回の明滅を掛ける
   prev /= 8.0 * flicker(time - iTimeDelta);
   if (blur > 0.0) col = mix(col, prev, blur);
+  // 枠線と帯は混ぜたあとに描き、赤を外側、青を内側へ少しずらす。次のフレームからは放射状のブラーも付く
+  vec3 line = vec3(overlay(p * (1.0 - BORDER_CHROMA)), overlay(p), overlay(p * (1.0 + BORDER_CHROMA)));
+  col = mix(col, vec3(framed ? 0.0 : 1.0), line);  // 8 拍目は背景が明るいので黒
   col *= flicker(time);
 
 #if SHOW_BEAT
